@@ -50,6 +50,7 @@ JDK 17과 Android SDK(플랫폼 35)가 필요합니다.
 ```
 
 `main`에 푸시하면 GitHub Actions가 테스트 후 디버그 APK를 빌드해 **Actions → 해당 실행 → Artifacts**에 올립니다.
+> https://github.com/stonesteelchoi/smishing-sandbox-android/actions/runs/49503959334
 
 ## 구조
 
