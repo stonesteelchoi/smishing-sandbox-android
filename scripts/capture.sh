@@ -39,14 +39,17 @@ hide_keyboard() {
 }
 
 share() {
-  adb shell "am start -n $PKG/.MainActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '$1'" > /dev/null
-  sleep 3
+  adb shell -n "am start -n $PKG/.MainActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '$1'" > /dev/null
+  sleep "${2:-3}"
 }
 
 swipe_up() { adb shell input swipe 540 1700 540 "${1:-700}" 600; sleep 1.5; }
 
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell settings put system show_touches 1
+# 화면의 시각을 한국 시간으로
+adb root > /dev/null 2>&1 && sleep 3 && adb wait-for-device
+adb shell setprop persist.sys.timezone Asia/Seoul
 adb shell wm size
 
 # ── 사용법 영상 ─────────────────────────────────────────────
@@ -90,11 +93,14 @@ sleep 2
 adb pull /sdcard/demo.mp4 "$OUT/demo.mp4" || echo "screenrecord not available"
 
 # ── 피클과 비교할 다섯 건 ───────────────────────────────────
-adb shell pm clear "$PKG" > /dev/null
+# 입력과 리포트가 한 화면에 다 들어오도록 화면 밀도를 낮추고, 건마다 기록을 비운다.
+adb shell wm density 300
+sleep 2
 n=0
 while IFS= read -r line; do
   n=$((n + 1))
-  share "$line"
+  adb shell -n pm clear "$PKG" > /dev/null
+  share "$line" 6
   shot "cmp-$n"
 done <<'CASES'
 인증번호는 공유하지 마세요.
@@ -103,5 +109,6 @@ done <<'CASES'
 엄마 나 폰 액정 깨져서 임시번호로 연락해. 편의점에서 구글 기프트카드 좀 사서 사진 찍어서 보내줘
 [Web발신] [카카오] 인증번호 [482913]를 입력해 주세요.
 CASES
+adb shell wm density reset
 
 ls -la "$OUT"
