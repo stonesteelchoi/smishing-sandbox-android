@@ -100,7 +100,9 @@ n=0
 while IFS= read -r line; do
   n=$((n + 1))
   adb shell -n pm clear "$PKG" > /dev/null
-  share "$line" 6
+  adb shell -n am start -W -n "$PKG/.MainActivity" > /dev/null
+  sleep 3
+  share "$line" 4
   shot "cmp-$n"
 done <<'CASES'
 인증번호는 공유하지 마세요.
