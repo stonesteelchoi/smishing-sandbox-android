@@ -20,7 +20,10 @@ object SmishingAnalyzer {
 
         val urls = UrlInspector.extract(text)
         // 키워드 검사는 URL을 뺀 본문으로 한다(URL 안의 'apk', 'otp' 같은 글자에 걸리지 않도록).
-        val body = compact(urls.fold(UrlInspector.deobfuscate(text).lowercase()) { acc, u -> acc.replace(u.raw.lowercase(), " ") })
+        val stripped = urls.fold(UrlInspector.deobfuscate(text).lowercase()) { acc, u -> acc.replace(u.raw.lowercase(), " ") }
+        val body = compact(stripped)
+        // "인증번호는 공유하지 마세요" 같은 예방 안내 절은 '요구' 판단에서 뺀다.
+        val ask = compact(stripped.split(CLAUSE_BREAK).filterNot { NEGATION.containsMatchIn(it) }.joinToString(""))
 
         // ── 1. URL 구조 ────────────────────────────────────────────────
         var unverifiedUrl = false
@@ -42,11 +45,11 @@ object SmishingAnalyzer {
         }
 
         // ── 2. 본문의 요구 사항 ────────────────────────────────────────
-        val reply = hits(body, REPLY).isNotEmpty()
+        val reply = hits(ask, REPLY).isNotEmpty()
         var sensitive = false
         val textStart = findings.size
 
-        if (hits(body, AUTH_CODE).isNotEmpty()) {
+        if (hits(ask, AUTH_CODE).isNotEmpty()) {
             val deliversCode = CODE_DIGITS.containsMatchIn(text)
             when {
                 reply -> {
@@ -62,21 +65,44 @@ object SmishingAnalyzer {
                     sensitive = true
                 }
             }
+        } else if (hits(body, AUTH_CODE).isNotEmpty()) {
+            findings += Finding(
+                EvidenceKind.INFO, 0,
+                "인증번호를 알려주지 말라는 예방 안내 문구는 요구로 보지 않았습니다."
+            )
         }
-        hits(body, PERSONAL_INFO).takeIf { it.isNotEmpty() }?.let {
+        hits(ask, PERSONAL_INFO).takeIf { it.isNotEmpty() }?.let {
             findings += Finding(EvidenceKind.PRIMARY, 45, "${quote(it)} — 개인정보·금융정보 입력 또는 전달 요구")
             sensitive = true
         }
-        hits(body, MONEY).takeIf { it.isNotEmpty() }?.let {
-            findings += Finding(EvidenceKind.PRIMARY, 45, "${quote(it)} — 송금·대리결제·상품권 구매 요구")
+        // 송금 요구와 원격제어 앱 설치 요구는 링크가 없어도 그것만으로 고위험이다.
+        hits(ask, MONEY).takeIf { it.isNotEmpty() }?.let {
+            findings += Finding(EvidenceKind.PRIMARY, 70, "${quote(it)} — 송금·입금·대리결제 요구")
             sensitive = true
         }
-        hits(body, REMOTE_APP).takeIf { it.isNotEmpty() }?.let {
-            findings += Finding(EvidenceKind.PRIMARY, 50, "${quote(it)} — 원격제어 앱 또는 출처 불명 앱 설치 요구")
-            sensitive = true
-        } ?: hits(body, APP_INSTALL).takeIf { it.isNotEmpty() }?.let {
-            findings += Finding(EvidenceKind.PRIMARY, 35, "${quote(it)} — 문자로 앱 설치를 유도")
-            sensitive = true
+        hits(ask, GIFT).takeIf { it.isNotEmpty() }?.let {
+            if (hits(ask, GIFT_VERB).isNotEmpty()) {
+                findings += Finding(EvidenceKind.PRIMARY, 45, "${quote(it)} — 상품권·기프트카드 구매 또는 전달 요구")
+                sensitive = true
+            } else {
+                findings += Finding(EvidenceKind.SUPPORT, 10, "${quote(it)} — 상품권·기프트카드 언급")
+            }
+        }
+        val remote = hits(ask, REMOTE_APP)
+        val install = hits(ask, APP_INSTALL)
+        when {
+            remote.isNotEmpty() && hits(ask, INSTALL_VERB).isNotEmpty() -> {
+                findings += Finding(EvidenceKind.PRIMARY, 70, "${quote(remote)} — 원격제어 앱 또는 출처 불명 앱 설치·실행 요구")
+                sensitive = true
+            }
+            remote.isNotEmpty() -> {
+                findings += Finding(EvidenceKind.PRIMARY, 35, "${quote(remote)} — 원격제어 또는 출처 불명 앱 언급")
+                sensitive = true
+            }
+            install.isNotEmpty() -> {
+                findings += Finding(EvidenceKind.PRIMARY, 35, "${quote(install)} — 문자로 앱 설치를 유도")
+                sensitive = true
+            }
         }
         if (reply && sensitive) {
             findings += Finding(EvidenceKind.PRIMARY, 25, "문자로 회신·전달을 유도하는 패턴이 함께 확인되었습니다.")
@@ -287,6 +313,8 @@ object SmishingAnalyzer {
 
     // ───────────────────────────── 사전 ─────────────────────────────
 
+    private val CLAUSE_BREAK = Regex("""(?<=마시고)|(?<=말고)|[.!?\n,]""")
+    private val NEGATION = Regex("""[하주내르치받리키]지\s*(?:마|말|않)|금지""")
     private val CODE_DIGITS = Regex("""(?<![\d\-])\d{4,8}(?![\d\-])""")
     private val PHONE_IN_BODY = Regex(
         """(?<!\d)(?:(?:\+?82[\- ]?1|01)[016-9][\- .]?\d{3,4}[\- .]?\d{4}|0\d{1,2}[\- .)]\d{3,4}[\- .]\d{4}|1[5-8]\d{2}[\- .]?\d{4}|00[1-9]\d{6,})(?!\d)"""
@@ -304,9 +332,11 @@ object SmishingAnalyzer {
     )
     private val MONEY = listOf(
         "송금해", "송금하", "송금부탁", "송금바", "입금해", "입금하", "입금바", "입금부탁", "입금요청", "선입금",
-        "이체해", "이체하", "이체바", "안전계좌", "대신결제", "대리결제", "상품권", "기프트카드", "기프트코드",
-        "수수료입금", "보증금입금", "편의점에서",
+        "이체해", "이체하", "이체바", "안전계좌", "대신결제", "대리결제", "수수료입금", "보증금입금",
     )
+    private val GIFT = listOf("상품권", "기프트카드", "기프트코드", "편의점에서")
+    private val GIFT_VERB = listOf("사서", "사줘", "사다", "구매", "구입", "보내", "찍어", "핀번호", "일련번호")
+    private val INSTALL_VERB = listOf("설치", "다운", "실행", "깔아", "깔고", "받아", "허용", "접속", "연결")
     private val REMOTE_APP = listOf(
         "원격제어", "원격지원", "원격앱", "원격으로", "팀뷰어", "teamviewer", "anydesk", "애니데스크", "퀵서포트",
         "quicksupport", "apk", "출처를알수없는", "알수없는앱", "보안앱설치", "백신앱설치",
@@ -328,7 +358,7 @@ object SmishingAnalyzer {
         "주식리딩", "일수익", "부업알바", "재택부업", "고액알바",
     )
     private val URGENCY = listOf(
-        "즉시", "긴급", "반송", "미수령", "정지", "차단", "만료", "24시간", "오늘까지", "금일까지", "지금바로",
+        "즉시", "당장", "오늘안에", "긴급", "반송", "미수령", "정지", "차단", "만료", "24시간", "오늘까지", "금일까지", "지금바로",
         "압류", "연체", "미납", "체납", "고발", "소환", "구속", "영장", "보류", "불이익",
     )
     private val INSTITUTION = listOf(

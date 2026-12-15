@@ -81,7 +81,44 @@ class SmishingAnalyzerTest {
         assertEquals(RiskLevel.HIGH, r.level)
     }
 
+    @Test
+    fun `원격제어 앱 설치 요구는 링크 없이도 고위험`() {
+        val r = run("원격제어 앱을 설치하세요.")
+        assertEquals(RiskLevel.HIGH, r.level)
+        assertTrue(r.has("원격제어"))
+    }
+
+    @Test
+    fun `송금 요구는 링크 없이도 고위험`() {
+        assertEquals(RiskLevel.HIGH, run("오늘 안에 송금해 주세요.").level)
+    }
+
+    @Test
+    fun `경고 뒤에 이어지는 실제 요구는 놓치지 않는다`() {
+        assertEquals(RiskLevel.HIGH, run("링크는 누르지 마시고 받으신 인증번호를 이 번호로 회신해 주세요.").level)
+    }
+
     // ── 판단 보류 ──
+
+    @Test
+    fun `인증번호 공유 금지 안내는 요구로 보지 않는다`() {
+        val r = run("인증번호는 공유하지 마세요.")
+        assertEquals(RiskLevel.HOLD, r.level)
+        assertEquals(0, r.score)
+        assertTrue(r.has("예방 안내"))
+    }
+
+    @Test
+    fun `정상 인증 문자에 붙은 주의 문구도 요구로 보지 않는다`() {
+        val r = run("[Web발신] [토스] 인증번호 [102938] 타인에게 절대 알려주지 마세요. 직원도 요구하지 않습니다.")
+        assertEquals(RiskLevel.LOW, r.level)
+    }
+
+    @Test
+    fun `상품권 증정 광고는 고위험이 아니다`() {
+        val r = run("(광고) 연말 감사 이벤트! 매장 방문 고객께 문화상품권 증정. 무료수신거부 0801234567")
+        assertTrue(r.level == RiskLevel.LOW || r.level == RiskLevel.HOLD)
+    }
 
     @Test
     fun `예약 도메인 링크만 있으면 판단 보류`() {
