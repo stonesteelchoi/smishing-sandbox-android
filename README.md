@@ -6,6 +6,10 @@
 - **인터넷 권한 없음** — 매니페스트에 `INTERNET` 권한이 없어 앱이 네트워크에 접속할 수 없습니다. SMS 읽기 권한도 없습니다.
 - **원문 저장 안 함** — 검사 기록에는 시각·판정·점수만 남고, 문자 원문·발신 번호·근거 문장은 저장하지 않습니다.
 
+<img src="docs/demo.gif" alt="사용법: 의심 링크를 직접 입력해 검사한 뒤, 공유로 받은 문자를 검사하고 근거와 신고 방법을 확인" width="300">
+
+*에뮬레이터에서 실제 앱을 조작해 녹화한 화면입니다(1.5배속). 입력은 모두 가상 문자입니다.*
+
 ## 사용 방법
 
 1. 문자 앱에서 의심 문자를 길게 눌러 **공유 → 스미싱 샌드박스**를 고르면 바로 검사됩니다.
@@ -32,6 +36,37 @@
 
 판정 규칙은 [`analyzer/`](analyzer/src/main/kotlin/io/github/stonesteelchoi/smishing/analyzer/SmishingAnalyzer.kt)에
 순수 Kotlin으로 들어 있고, 테스트는 [`SmishingAnalyzerTest.kt`](analyzer/src/test/kotlin/io/github/stonesteelchoi/smishing/analyzer/SmishingAnalyzerTest.kt)에 있습니다.
+
+## 피클 미니앱과 비교
+
+이 앱은 [피클의 스미싱 샌드박스 미니앱](https://github.com/stonesteelchoi/smishing-sandbox)을 폰에서 쓰려고 만든 것입니다.
+같은 가상 문자 다섯 개를 양쪽에 넣은 결과입니다. 왼쪽은 피클 데스크톱 앱 화면, 오른쪽은 이 앱을 에뮬레이터에서 실행한 화면입니다.
+
+| 입력 | 피클 미니앱 | 이 앱 | 비고 |
+|---|---|---|---|
+| 인증번호는 공유하지 마세요. | 고위험 55 | 판단 보류 0 | 예방 안내 문구라 요구로 보지 않음 |
+| 원격제어 앱을 설치하세요. | 고위험 55 | 고위험 70 | 같은 판정 |
+| [CJ대한통운] 주소지 불명 … bit.ly/3xAbCd | 판단 보류 15 | 고위험 90 | 택배 명의 + 단축 URL |
+| 엄마 나 폰 액정 깨져서 … 기프트카드 … | 판단 보류 0 | 고위험 100 | 가족 사칭 + 기프트카드 요구 |
+| [Web발신] [카카오] 인증번호 [482913]를 입력해 주세요. | 고위험 55 | 낮은 위험 10 | 인증번호를 '요구'가 아니라 '안내'하는 문자 |
+
+| 피클 미니앱 | 이 앱 |
+|---|---|
+| <img src="docs/pickle-1.png" width="520"> | <img src="docs/app-1.png" width="260"> |
+| <img src="docs/pickle-2.png" width="520"> | <img src="docs/app-2.png" width="260"> |
+| <img src="docs/pickle-3.png" width="520"> | <img src="docs/app-3.png" width="260"> |
+| <img src="docs/pickle-4.png" width="520"> | <img src="docs/app-4.png" width="260"> |
+| <img src="docs/pickle-5.png" width="520"> | <img src="docs/app-5.png" width="260"> |
+
+차이가 나는 이유는 이렇습니다.
+
+- **피클 미니앱**은 인증번호·송금·원격제어 앱이라는 단어가 있는지를 중심으로 봅니다. 링크는 "미확인"으로만 표시하고 판정에는 쓰지 않습니다.
+- **이 앱**은 그 요구가 실제 요구인지(공유 금지 안내, 인증번호 안내와 구분)를 따지고, 링크 구조와 택배·가족 사칭 패턴도 판정에 씁니다.
+- 피클 미니앱에는 결과를 두고 피클에게 이어서 물어보는 버튼이 있습니다. 이 앱은 혼자 동작하므로 대신 118·112·1332 다이얼 화면을 엽니다.
+- 피클 미니앱은 신호가 없으면 항상 "판단 보류"입니다. 이 앱은 "낮은 위험"을 따로 둡니다.
+
+다섯 건만의 비교이므로 어느 쪽이 전반적으로 더 정확하다는 근거는 아닙니다.
+앱 쪽 캡처는 `scripts/capture.sh`를 **Actions → Capture screenshots**에서 실행하면 다시 만들 수 있습니다.
 
 ## 한계
 

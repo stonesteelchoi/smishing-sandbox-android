@@ -62,7 +62,7 @@ sleep 4
 shot demo-01-start
 
 # 1) 직접 입력: 의심 링크를 넣고 「정적 분석 실행」
-tap_node class:EditText 1
+tap_node '받은 문자를'
 adb shell input text 'https://example.invalid/check'
 sleep 1.5
 shot demo-02-typed
